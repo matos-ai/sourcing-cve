@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "sourcing-cve.fullname" . }}
+  labels:
+    {{- include "sourcing-cve.labels" . | nindent 4 }}
+data:
+  SOURCES: {{ join "," .Values.config.sources | quote }}
+  KEYWORDS: {{ join "," .Values.config.keywords | quote }}
+  EXCLUDE: {{ join "," .Values.config.exclude | quote }}
+  LOOKBACK_DAYS: {{ .Values.config.lookbackDays | quote }}
+  MIN_SEVERITY: {{ .Values.matos.minSeverity | quote }}
+  MAX_PER_DAY: {{ .Values.matos.maxPerDay | quote }}
+  RUST_LOG: {{ .Values.config.logFilter | quote }}

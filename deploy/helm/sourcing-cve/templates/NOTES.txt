@@ -1,0 +1,12 @@
+sourcing-cve {{ .Chart.AppVersion }} deployed as {{ include "sourcing-cve.fullname" . }} in {{ .Release.Namespace }}.
+
+Secret required (created out of band, never by this chart): {{ .Values.secrets.existingSecret }}, key {{ .Values.secrets.databaseUrlKey }}.
+
+{{ if .Values.matos.existingSecret -}}
+CVEs rated {{ .Values.matos.minSeverity }} or higher are sent to Matos ({{ .Values.matos.maxPerDay }} per day at most), with the address in the Secret {{ .Values.matos.existingSecret }}, key {{ .Values.matos.urlKey }}.
+{{- else -}}
+CVEs are only recorded. Set matos.existingSecret to send them to Matos.
+{{- end }}
+
+See the CVEs found:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "sourcing-cve.fullname" . }} -f

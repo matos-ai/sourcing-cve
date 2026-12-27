@@ -1,0 +1,10 @@
+apiVersion: v2
+name: sourcing-cve
+description: Follows public CVE sources and keeps the new CVEs that name a watched product.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.28.0-0"
+home: https://github.com/matos-ai/sourcing-cve
+sources:
+  - https://github.com/matos-ai/sourcing-cve
