@@ -2,8 +2,10 @@ pub mod ports;
 
 use std::{fmt, str::FromStr};
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use thiserror::Error;
+
+const OVERLAP: TimeDelta = TimeDelta::hours(2);
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum AdvisoryError {
@@ -13,7 +15,7 @@ pub enum AdvisoryError {
     Severity(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Source {
     Nvd,
     Bugzilla,
@@ -26,6 +28,13 @@ impl Source {
             Self::Nvd => "nvd",
             Self::Bugzilla => "bugzilla",
             Self::Ubuntu => "ubuntu",
+        }
+    }
+
+    const fn longest_window(self) -> TimeDelta {
+        match self {
+            Self::Nvd | Self::Bugzilla => TimeDelta::days(1),
+            Self::Ubuntu => TimeDelta::days(365),
         }
     }
 
@@ -87,6 +96,22 @@ pub struct Window {
     pub until: DateTime<Utc>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    pub started_at: DateTime<Utc>,
+    pub read_until: DateTime<Utc>,
+}
+
+impl Position {
+    pub fn next_window(&self, source: Source, now: DateTime<Utc>) -> Option<Window> {
+        let until = now.min(self.read_until + source.longest_window());
+        (until > self.read_until).then(|| Window {
+            from: self.read_until - OVERLAP,
+            until,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Advisory {
     pub id: String,
@@ -115,6 +140,30 @@ mod tests {
             "none".parse::<Severity>(),
             Err(AdvisoryError::Severity("none".into()))
         );
+    }
+
+    #[test]
+    fn spec_cve_7_a_late_position_catches_up_one_window_at_a_time() {
+        let at = |date: &str| date.parse::<DateTime<Utc>>().unwrap();
+        let position = Position {
+            started_at: at("2026-12-01T00:00:00Z"),
+            read_until: at("2026-12-20T00:00:00Z"),
+        };
+        let from = at("2026-12-19T22:00:00Z");
+        let now = at("2026-12-26T00:00:00Z");
+
+        assert_eq!(
+            position.next_window(Source::Nvd, now),
+            Some(Window {
+                from,
+                until: at("2026-12-21T00:00:00Z")
+            })
+        );
+        assert_eq!(
+            position.next_window(Source::Ubuntu, now),
+            Some(Window { from, until: now })
+        );
+        assert_eq!(position.next_window(Source::Nvd, position.read_until), None);
     }
 
     #[test]
