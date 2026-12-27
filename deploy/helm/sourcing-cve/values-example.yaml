@@ -1,0 +1,26 @@
+image:
+  tag: sha-0000000
+
+config:
+  sources: [nvd, bugzilla, ubuntu]
+  keywords: [keycloak, okta, auth0, zitadel, authentik, casdoor]
+  exclude: [wordpress]
+  lookbackDays: 7
+
+secrets:
+  existingSecret: sourcing-cve-db-app
+  databaseUrlKey: uri
+
+matos:
+  existingSecret: sourcing-cve-matos
+  minSeverity: high
+  maxPerDay: 20
+
+networkPolicy:
+  enabled: true
+  external:
+    postgres:
+      to:
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: sourcing-cve-db

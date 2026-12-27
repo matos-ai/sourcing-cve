@@ -1,0 +1,92 @@
+# -- Default values for the sourcing-cve chart. Postgres is external.
+# Install the chart once per use, each with its own settings and its own database.
+
+nameOverride: ""
+fullnameOverride: ""
+
+global:
+  # -- Image pull secrets of the pod.
+  imagePullSecrets: []
+  # -- Labels added to every resource.
+  labels: {}
+
+image:
+  repository: ghcr.io/matos-ai/sourcing-cve
+  # -- Empty uses the appVersion of the chart.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+config:
+  # -- Where to look for CVEs, among nvd, bugzilla and ubuntu (SOURCES).
+  sources: [nvd, bugzilla, ubuntu]
+  # -- Product names to keep, such as `keycloak` (KEYWORDS). The default is only an example.
+  keywords: [keycloak]
+  # -- Words that discard a CVE, such as `wordpress` (EXCLUDE).
+  exclude: []
+  # -- Days of CVEs to read back at the very first start, 90 at most (LOOKBACK_DAYS).
+  lookbackDays: 1
+  # -- Value of RUST_LOG (tracing EnvFilter).
+  logFilter: info,sqlx=warn
+
+secrets:
+  # -- Name of a Secret created out of band. The chart only references it.
+  existingSecret: sourcing-cve
+  # -- Key of the Secret holding the Postgres connection string. Use `uri` with the `<cluster>-app` Secret of CloudNativePG.
+  databaseUrlKey: DATABASE_URL
+
+matos:
+  # -- Name of a Secret holding the webhook address of the Matos source. Empty: CVEs are recorded, nothing is sent.
+  existingSecret: ""
+  # -- Key of that Secret (MATOS_URL). The address contains the token of the source.
+  urlKey: MATOS_URL
+  # -- Lowest severity sent: low, medium, high or critical (MIN_SEVERITY).
+  minSeverity: medium
+  # -- CVEs sent per day at most, most severe first, in UTC (MAX_PER_DAY).
+  maxPerDay: 20
+
+podAnnotations: {}
+terminationGracePeriodSeconds: 30
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+networkPolicy:
+  # -- Refuses every incoming connection and restricts the outgoing ones.
+  enabled: false
+  # -- Peers for DNS.
+  dnsTo:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+  # -- `to` is a list of NetworkPolicyPeer; empty means any destination on the listed ports.
+  external:
+    postgres:
+      to: []
+      ports: [5432]
+    # -- The Matos API, reached when matos.existingSecret is set.
+    matos:
+      to: []
+      ports: [443]
+    # -- The CVE sources.
+    sources:
+      to: []
+      ports: [443]
