@@ -1,4 +1,5 @@
 mod follower;
+mod sender;
 mod settings;
 
 use std::io::{self, IsTerminal};
@@ -7,11 +8,12 @@ use anyhow::{Context, bail};
 use chrono::TimeDelta;
 use clap::Parser;
 use sourcing_cve_core::{
-    application::ReadSource,
+    application::{ReadSource, SendSignal},
     domain::watch::Watch,
     infrastructure::{
         advisory::{AdvisoryClient, Endpoints},
-        postgres::{PgAdvisoryRepository, migrate},
+        matos::MatosSource,
+        postgres::{PgAdvisoryRepository, PgSignalRepository, migrate},
     },
 };
 use sqlx::postgres::PgPoolOptions;
@@ -26,7 +28,7 @@ use tokio::{
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use crate::{follower::follow, settings::Settings};
+use crate::{follower::follow, sender::send, settings::Settings};
 
 const LOG_FILTER: &str = "info,sqlx=warn";
 const MAX_CONNECTIONS: u32 = 5;
@@ -61,6 +63,10 @@ async fn run(settings: Settings) -> anyhow::Result<()> {
     if sources.is_empty() {
         bail!("SOURCES names no source");
     }
+    let matos = match settings.matos_url.trim() {
+        "" => None,
+        hook => Some(MatosSource::new(hook).context("MATOS_URL is invalid")?),
+    };
     let client = AdvisoryClient::new(Endpoints::default())?;
 
     let pool = PgPoolOptions::new()
@@ -72,19 +78,36 @@ async fn run(settings: Settings) -> anyhow::Result<()> {
         .await
         .context("cannot migrate the database")?;
 
+    let mut tasks = JoinSet::new();
+    match matos {
+        Some(matos) => {
+            info!(
+                min_severity = settings.min_severity.as_str(),
+                max_per_day = settings.max_per_day,
+                "sending cves to matos"
+            );
+            tasks.spawn(send(SendSignal::new(
+                matos,
+                PgSignalRepository::new(pool.clone()),
+                settings.min_severity,
+                settings.max_per_day,
+            )));
+        }
+        None => info!("MATOS_URL is empty, cves are only recorded"),
+    }
+
     let read_source = ReadSource::new(
         client,
         PgAdvisoryRepository::new(pool),
         watch,
         TimeDelta::days(settings.lookback_days.into()),
     );
-    let mut tasks = JoinSet::new();
     for source in sources {
         info!(%source, "source followed");
         tasks.spawn(follow(read_source.clone(), source));
     }
     tasks.join_next().await;
-    bail!("a source reader crashed")
+    bail!("a source reader or the matos sender crashed")
 }
 
 async fn stop_requested() -> io::Result<()> {

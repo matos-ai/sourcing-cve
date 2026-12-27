@@ -1,8 +1,11 @@
-use std::str::FromStr;
+use std::{num::NonZeroU32, str::FromStr};
 
 use clap::{Parser, value_parser};
 
-use sourcing_cve_core::domain::{advisory::Source, watch::Keyword};
+use sourcing_cve_core::domain::{
+    advisory::{Severity, Source},
+    watch::Keyword,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct List<T>(pub Vec<T>);
@@ -58,6 +61,28 @@ pub struct Settings {
         hide_env_values = true
     )]
     pub database_url: String,
+    #[arg(
+        help = "Webhook address of the Matos source that receives the CVEs; nothing is sent when empty",
+        long,
+        env = "MATOS_URL",
+        hide_env_values = true,
+        default_value = ""
+    )]
+    pub matos_url: String,
+    #[arg(
+        help = "Lowest severity sent to Matos: low, medium, high or critical",
+        long,
+        env = "MIN_SEVERITY",
+        default_value = "medium"
+    )]
+    pub min_severity: Severity,
+    #[arg(
+        help = "CVEs sent to Matos per day at most, most severe first (UTC)",
+        long,
+        env = "MAX_PER_DAY",
+        default_value = "20"
+    )]
+    pub max_per_day: NonZeroU32,
 }
 
 #[cfg(test)]
