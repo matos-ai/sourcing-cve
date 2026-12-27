@@ -25,6 +25,8 @@ pub trait AdvisoryFeed: Send + Sync {
 pub enum RepositoryError {
     #[error("the database is not available: {0}")]
     Unavailable(String),
+    #[error("the database holds an unreadable value: {0}")]
+    Unreadable(String),
     #[error("another process reads this source with the same database")]
     AlreadyRead,
 }
